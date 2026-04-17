@@ -1,0 +1,86 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: {userId}
+    // Fields:
+    //   - uid: string (required) - User's unique ID
+    //   - email: string (required) - User's email
+    //   - displayName: string (optional) - User's name
+    //   - photoURL: string (optional) - User's photo URL
+    //   - role: string (required) - 'admin' or 'user'
+    //
+    // Collection: documents
+    // Document ID: {docId}
+    // Fields:
+    //   - title: string (required) - Document title
+    //   - module: string (required) - Module name
+    //   - subModule: string (required) - Sub-module name
+    //   - feature: string (required) - Feature name
+    //   - version: string (required) - Timestamp/Version
+    //   - content: string (required) - Converted Markdown content
+    //   - originalContent: string (optional) - Original input text
+    //   - createdBy: string (required) - UID of creator
+    //   - createdAt: timestamp (required) - Creation time
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && 
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+         (request.auth.token.email == "daobuocchanmay@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email']) &&
+             data.uid is string &&
+             data.email is string &&
+             (!('role' in data) || data.role in ['admin', 'user']);
+    }
+
+    function isValidDocument(data) {
+      return data.keys().hasAll(['title', 'module', 'subModule', 'feature', 'content', 'createdBy', 'createdAt']) &&
+             data.title is string && data.title.size() > 0 && data.title.size() < 200 &&
+             data.module is string && data.module.size() > 0 &&
+             data.subModule is string && data.subModule.size() > 0 &&
+             data.feature is string && data.feature.size() > 0 &&
+             data.content is string && data.content.size() > 0 &&
+             data.createdBy == request.auth.uid &&
+             data.createdAt is timestamp;
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isAuthenticated();
+      allow create: if isOwner(userId) && isValidUser(request.resource.data);
+      allow update: if (isOwner(userId) && isValidUser(request.resource.data) && request.resource.data.role == resource.data.role) || isAdmin();
+    }
+
+    match /documents/{docId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidDocument(request.resource.data);
+      allow update: if (resource.data.createdBy == request.auth.uid || isAdmin()) && isValidDocument(request.resource.data);
+      allow delete: if resource.data.createdBy == request.auth.uid || isAdmin();
+    }
+  }
+}

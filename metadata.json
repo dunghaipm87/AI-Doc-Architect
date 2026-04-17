@@ -1,0 +1,5 @@
+{
+  "name": "AI Doc Architect",
+  "description": "Chuyển đổi tài liệu hướng dẫn sử dụng thành định dạng Machine-Actionable Documentation tối ưu cho AI và RAG.",
+  "requestFramePermissions": []
+}
